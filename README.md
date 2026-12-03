@@ -1,41 +1,51 @@
 # Intrusion Detection System Using Machine Learning
-ML-based IDS using NSL-KDD dataset
 
-## 📌 Overview
-A machine learning-based IDS that detects malicious 
-network traffic and classifies it as Normal or Attack
-using the NSL-KDD dataset.
+ML-based network intrusion detection on the **NSL-KDD** dataset. Classifies traffic as **Normal** or **Attack** and is evaluated on the official, held-out `KDDTest+` set, which contains attack types never seen during training.
 
-## 📊 Results
-| Model | Accuracy | F1-Score | ROC-AUC |
-|-------|----------|----------|---------|
-| Random Forest | 99.91% | 99.90% | 100% |
-| XGBoost | 99.92% | 99.91% | 100% |
-| SVM | 99.00% | 98.92% | 99.88% |
-| Autoencoder | 92.07% | 91.24% | 98.53% |
+## Results (official KDDTest+)
 
-## 📁 Dataset
-- NSL-KDD Dataset (from Kaggle)
-- 125,973 network traffic samples
-- Binary classification: Normal vs Attack
+| Model | Accuracy | Precision | Recall | F1-Score | ROC-AUC |
+|---|---|---|---|---|---|
+| Random Forest | 77.75% | 96.84% | 62.97% | 76.32% | 95.96% |
+| XGBoost | 78.99% | 96.82% | 65.24% | 77.95% | 96.73% |
+| SVM (RBF) | 77.17% | 95.92% | 62.55% | 75.72% | 88.77% |
+| **Autoencoder** | **86.31%** | 92.92% | **82.22%** | **87.24%** | 95.93% |
 
-## 🚀 How to Run
+For comparison, a random 80/20 split of `KDDTrain+` gives 99%+ for the supervised models (RF 99.90%, XGBoost 99.93%, SVM 99.01%, Autoencoder 95.12% accuracy). That is the same-distribution score, not real-world performance.
+
+### Recall by attack family (KDDTest+)
+
+| Model | DoS | Probe | R2L | U2R | Normal (specificity) |
+|---|---|---|---|---|---|
+| Random Forest | 80.3% | 78.8% | 6.1% | 13.4% | 97.3% |
+| XGBoost | 86.5% | 71.4% | 6.2% | 20.9% | 97.2% |
+| SVM | 79.6% | 76.9% | 7.5% | 17.9% | 96.5% |
+| Autoencoder | 94.0% | 95.9% | 40.6% | 71.6% | 91.7% |
+
+## Key findings
+- **Supervised models drop from ~99.9% to ~78%** on `KDDTest+`, because the test set includes attack types absent from training. A random split hides this.
+- **The Autoencoder generalizes best.** Trained only on normal traffic, it flags anything that looks unusual, so it catches unseen attacks better (82% recall vs ~63-65%), at the cost of more false alarms (91.7% vs ~97% specificity).
+- **R2L and U2R attacks are hard.** Supervised models detect only 6-21% of them. Overall accuracy hides this, so per-family recall matters.
+
+## Methodology
+- **Data:** `KDDTrain+` (125,973 records) for training, `KDDTest+` (22,544 records) for final evaluation. Binary labels: normal = 0, any attack = 1.
+- **Preprocessing:** one-hot encoding of `protocol_type`, `service`, `flag` (unseen categories ignored) and standard scaling of numeric features. Both are fit on training data only.
+- **Validation:** 20% of `KDDTrain+` held out for early stopping (XGBoost) and for the Autoencoder threshold (95th percentile of reconstruction error on validation normal traffic). `KDDTest+` is never used for tuning.
+- **SVM** is trained on a 20,000-sample subset because RBF-SVM scales poorly.
+
+## How to run
 1. Clone this repository
-2. Install packages:
-pip install -r requirements.txt
-3. Open IDS_Project.ipynb in Jupyter Notebook
-4. Run all cells in order
+2. Install packages: `pip install -r requirements.txt`
+3. Download `KDDTrain+.txt` and `KDDTest+.txt` (NSL-KDD, e.g. from Kaggle) into a `data/` folder
+4. Open `ids_project.ipynb` in Jupyter and run all cells in order
 
-## 🛠️ Tech Stack
-- Python 3.10
-- scikit-learn
-- XGBoost
-- TensorFlow (Autoencoder)
-- pandas & numpy
-- matplotlib & seaborn
+Outputs (models, confusion matrices, result tables) are written to `models/` and `outputs/`.
 
-## 📌 Models Used
-- ✅ Random Forest
-- ✅ XGBoost
-- ✅ Support Vector Machine (SVM)
-- ✅ Autoencoder (Anomaly Detection)
+## Tech stack
+Python 3.10+, scikit-learn, XGBoost, TensorFlow/Keras (Autoencoder), pandas, numpy, matplotlib, seaborn
+
+## Limitations
+- NSL-KDD is an old, synthetic benchmark; results do not transfer directly to live traffic.
+- Binary classification only (no per-attack-type classifier).
+- No hyperparameter search beyond early stopping; SVM uses a data subset.
+- Possible next steps: multi-class detection, SHAP feature importance, class-imbalance handling for R2L/U2R, CICIDS2017 / UNSW-NB15, a small Flask/FastAPI demo.
